@@ -13,5 +13,29 @@ Read in order the first time.
 | [06-open-questions.md](06-open-questions.md) | Decisions still needed, from the business/data custodian and from the team |
 | [07-dev-environment.md](07-dev-environment.md) | Aurora / Data API facts, running tests locally, problems noticed in the existing code |
 
-Status as of 2026-11-30: schema and tests done and passing on PostgreSQL 18.4;
+Status as of 2026-11-30: schema and tests done and passing on PostgreSQL 18.4
+(73 checks); `pdr-api/db/docker-compose.yml` added (validated, not yet run);
 handlers not ported; model extensions in `04` not built; nothing deployed.
+
+## Next steps (pick up here)
+
+1. `cd pdr-api/db && docker compose up -d`, then run the test script in the
+   container (`07-dev-environment.md`). Confirm `ALL TESTS PASSED`.
+2. Try `docker compose --profile dataapi up -d` and call the read/write
+   functions through the `rds-data` SDK client against `localhost:8080`,
+   including a write inside `BeginTransaction` with `SET LOCAL fee.actor`.
+   Decide: `local-data-api`, or a per-environment driver.
+3. Add a shared data-access module to the `awsUtils` layer: Data API calls,
+   transactions, `fee.actor`, retry on `DatabaseResumingException`, UTC
+   timestamps.
+4. Port `pdr-api/handlers/fees/{GET,POST,PUT,DELETE}` to the `api.*` / `fee.*`
+   functions, keeping today's routes and response shape (GET pivots rows back
+   to per-charge-unit fields). Add `asOf` and history.
+5. SAM: Aurora Serverless v2 cluster (engine 18.4, Data API on, min 0 ACU in
+   dev), secrets for reader/editor logins, subnet group in the LZA VPC,
+   `rds-data` permissions; migration runner in the deploy workflow.
+6. Sync jobs into `ref.subarea`: Parks Names Register (protected areas,
+   sites) and Strapi (park areas, park features; skip "All sites").
+7. Implement "most specific fee wins" in `api.fees_as_of()` once confirmed.
+8. Data migration from DynamoDB (mapping in `03-schema.md`), after the code
+   sets are signed off (`06-open-questions.md`).

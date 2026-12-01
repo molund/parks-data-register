@@ -56,7 +56,8 @@ Write (granted to `fee_editor`; require `fee.actor`):
 
 Read (granted to `fee_reader`):
 - `api.fees_as_of(date default today)`: includes `orcs`, `subarea_type`, `subarea_source_key` (register `pk` or Strapi `documentId`), `orcs_subarea_number`, code labels
-- `api.fee_history(fee_id)`, `api.changes_since(ts)`, `api.last_modified()`
+- `api.fee_history(fee_id)`: every version, oldest first, with `effective_from` / `effective_to` (dates, not the range, for the Data API)
+- `api.changes_since(ts)`, `api.last_modified()`
 
 ## Proposed code sets (from legacy data; need business sign-off)
 
@@ -71,3 +72,36 @@ Read (granted to `fee_reader`):
 - **season**: all_year, winter, full_season, dec_to_may, jun_to_sep, jun_to_nov
 
 Legacy "Child" in backcountry rows ($5) is the permit page's **youth** rate.
+
+## The five dimensions compared with DynamoDB
+
+A fee is identified by five dimensions (unique together, immutable on
+`fee.fee`); each version adds an amount and effective dates.
+
+| Postgres | DynamoDB today | Change |
+|---|---|---|
+| Location `subarea_id` | ORCS in `pk` + free-text `parkFeature` in `sk` | One reference to a real location at any of four levels; park-wide fees no longer copied onto every feature |
+| `activity_code` | free text in `sk` | Dated code list (37 legacy spellings collapse to ~12) |
+| `billing_unit_code` | `billingBy`, free text in `sk` | Dated code list (14 variants collapse) |
+| `charge_unit_code` | one attribute per charge unit (`Night`, `Day`, ...) | Rows instead of columns: each amount gets its own dates |
+| `season_code` | none (embedded in activity text) | New dimension |
+| `amount` | string | `numeric(9,2) >= 0` |
+| `effective_period` | none (edits overwrite) | New: versions, history, scheduled changes |
+
+Existing enumerations in the DynamoDB API: only the charge unit has one
+(`FEES_OPTIONAL_PUT_FIELDS`: Night, Day, Use, Week, Year, Trip,
+DirectionOfTrip, Days28). ORCS, park feature, activity and billingBy are
+unchecked free text, which is how the duplicate spellings got in. The bulk
+loader wrote lowercase charge fields that this list rejects. `pdr-admin` has
+no fee screens.
+
+Migration mapping per DynamoDB item: feature text -> location (register site,
+else Strapi park area/feature; "All sites" -> its park area); activity text ->
+activity + season codes; billingBy -> billing code; each non-empty charge
+field -> its own fee record.
+
+## Not yet modelled
+
+Site type, fee kind (base / add-on / deposit) with add-on applicability,
+minimum/maximum charge and minimum headcount, tax included/added, components
+of bundled prices. See `04-fee-source-analysis.md`.

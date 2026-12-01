@@ -590,12 +590,19 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 $$;
 COMMENT ON FUNCTION api.fees_as_of(date) IS 'All fees in effect on a date (default: today in BC), with code labels as they were on that date.';
 
+-- Returns dates, not the daterange: the RDS Data API does not map range types.
 CREATE FUNCTION api.fee_history(p_fee_id uuid)
-RETURNS SETOF fee.fee_version
+RETURNS TABLE (fee_version_id uuid, fee_id uuid, subarea_id uuid, activity_code text, billing_unit_code text,
+               charge_unit_code text, season_code text, amount numeric, effective_from date, effective_to date,
+               recorded_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT * FROM fee.fee_version WHERE fee_id = p_fee_id ORDER BY effective_period
+  SELECT v.fee_version_id, v.fee_id, v.subarea_id, v.activity_code, v.billing_unit_code,
+         v.charge_unit_code, v.season_code, v.amount, v.effective_from, v.effective_to, v.recorded_at
+    FROM fee.fee_version v
+   WHERE v.fee_id = p_fee_id
+   ORDER BY v.effective_from
 $$;
-COMMENT ON FUNCTION api.fee_history(uuid) IS 'Every effective version of one fee, past, current and scheduled.';
+COMMENT ON FUNCTION api.fee_history(uuid) IS 'Every effective version of one fee, past, current and scheduled, oldest first. effective_to is exclusive; empty means no end date.';
 
 CREATE FUNCTION api.changes_since(p_since timestamptz)
 RETURNS SETOF fee.change_log

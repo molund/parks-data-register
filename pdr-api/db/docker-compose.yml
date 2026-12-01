@@ -1,0 +1,57 @@
+# Local PostgreSQL 18 for the fee register (stands in for Aurora PostgreSQL 18.x).
+#
+#   cd pdr-api/db
+#   docker compose up -d                       # db only; runs migrations on first start
+#   docker compose exec db psql -U postgres -d feereg -v ON_ERROR_STOP=1 -f /tests/0001_fee_register_test.sql
+#   docker compose --profile dataapi up -d     # also start a local RDS Data API emulator on :8080
+#   docker compose down -v                     # stop and wipe the data (migrations rerun next start)
+#
+# Migrations in ./migrations run only when the data volume is empty.
+# Run the test script against a scratch database, not one you want to keep:
+# it creates test roles and rows.
+
+name: pdr-fee-register
+
+services:
+  db:
+    image: postgres:18.4            # match the Aurora engine version
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: example
+      POSTGRES_DB: feereg
+      TZ: America/Vancouver
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+      - ./tests:/tests:ro
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d feereg"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Local stand-in for the RDS Data API (koxudaxi/local-data-api).
+  # Unmaintained since 2024 and predates PostgreSQL 18: check transactions and
+  # type handling before relying on it. Point the AWS SDK's rds-data client at
+  # http://localhost:8080 with any credentials and the ARNs below.
+  local-data-api:
+    profiles: ["dataapi"]
+    image: koxudaxi/local-data-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENGINE: PostgreSQLJDBC
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: example
+      RESOURCE_ARN: arn:aws:rds:ca-central-1:123456789012:cluster:pdr-fee-register-local
+      SECRET_ARN: arn:aws:secretsmanager:ca-central-1:123456789012:secret:pdr-fee-register-local
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

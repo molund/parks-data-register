@@ -11,6 +11,8 @@ from the DynamoDB park names data.
 |---|---|
 | Fee register schema (single migration) | `pdr-api/db/migrations/0001_fee_register.sql` |
 | Enforcement tests (psql script) | `pdr-api/db/tests/0001_fee_register_test.sql` |
+| Local PostgreSQL 18.4 (+ optional Data API emulator) | `pdr-api/db/docker-compose.yml` |
+| Next steps | `.claude/docs/README.md` |
 | Background, decisions, open questions | `.claude/docs/` (start with `README.md`) |
 
 Current fee handlers (`pdr-api/handlers/fees/*`) still read/write DynamoDB
@@ -44,6 +46,10 @@ Current fee handlers (`pdr-api/handlers/fees/*`) still read/write DynamoDB
 
 ## Running the tests locally
 
-See `docs/07-dev-environment.md`. Short version: run the migration then the
-test script against an empty PostgreSQL 18 database as a superuser; the
-script ends with `ALL TESTS PASSED` or aborts on the first failure.
+See `docs/07-dev-environment.md`. Short version: `cd pdr-api/db && docker
+compose up -d`, then
+`docker compose exec db psql -U postgres -d feereg -v ON_ERROR_STOP=1 -f /tests/0001_fee_register_test.sql`.
+The script ends with `ALL TESTS PASSED` or aborts on the first failure.
+
+Data API rule: read functions return dates, never ranges (the Data API does
+not map `daterange`); timestamps come back in UTC.

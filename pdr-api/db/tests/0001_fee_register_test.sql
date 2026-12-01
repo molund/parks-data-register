@@ -88,8 +88,8 @@ SELECT t.ok((SELECT amount = 20 FROM api.fees_as_of(fee.today() + 119) WHERE fee
 SELECT t.ok((SELECT amount = 24 FROM api.fees_as_of(fee.today() + 120) WHERE fee_id = current_setting('test.fee')::uuid), 'new amount applies from the change date');
 SELECT t.ok((SELECT count(*) = 2 AND count(*) FILTER (WHERE effective_to IS NULL) = 1 FROM api.fee_history(current_setting('test.fee')::uuid)), 'exactly one open-ended (current) record');
 SELECT fee.set_amount(current_setting('test.fee')::uuid, 22.00, fee.today() + 60) IS NOT NULL AS inserted_between;
-SELECT t.ok((SELECT string_agg(amount::text || '@' || effective_period::text, ' ' ORDER BY effective_period) FROM api.fee_history(current_setting('test.fee')::uuid))
-            = format('20.00@[%s,%s) 22.00@[%s,%s) 24.00@[%s,)', fee.today(), fee.today()+60, fee.today()+60, fee.today()+120, fee.today()+120),
+SELECT t.ok((SELECT string_agg(amount::text || '@' || effective_from || '..' || coalesce(effective_to::text, ''), ' ' ORDER BY effective_from) FROM api.fee_history(current_setting('test.fee')::uuid))
+            = format('20.00@%s..%s 22.00@%s..%s 24.00@%s..', fee.today(), fee.today()+60, fee.today()+60, fee.today()+120, fee.today()+120),
             'mid-period change splits correctly and stops at the next version');
 SELECT t.rejects($$SELECT fee.set_amount(current_setting('test.fee')::uuid, 30, fee.today() - 10)$$, '23514', 'back-dated change outside a correction rejected');
 SELECT t.rejects($$SELECT fee.set_amount(current_setting('test.fee')::uuid, 30, fee.today() + 60)$$, '23505', 'second version on the same start date rejected');
