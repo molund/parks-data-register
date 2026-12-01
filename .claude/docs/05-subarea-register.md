@@ -49,6 +49,14 @@ so the fee register does not store or use it.
   subarea register; fee seasons stay in the fee register.
 - Site-level detail (electrified, double, walk-in, RV, cabins) exists only as
   counts, not records.
+- **"All sites" park features are placeholders**, not real features: they link
+  a park area to its dates. When a park area has an "All sites" feature it
+  has exactly that one feature. Strapi has 362 of them (2026-11-30); the first
+  250 checked all had a park area with exactly one feature and none shared a
+  park area (the other 112 were not checked because the API truncated).
+  The fee register does not sync them (`subarea_no_all_sites_placeholder`
+  rejects a park feature named "All sites", any case); anything that points
+  at one (legacy fees, dates) means its park area.
 
 ## How the fee register references it (`ref.subarea`)
 

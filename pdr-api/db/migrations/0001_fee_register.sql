@@ -155,6 +155,8 @@ END $$;
 -- The levels do not strictly nest: a park feature's parent may be a park area,
 -- a site or directly the protected area, so each row names its nearest parent,
 -- and every location stays inside its own protected area (same ORCS as its parent).
+-- Strapi park features named "All sites" are placeholders, not features: they are
+-- not synced, and fees for them attach to their park area.
 -- Copied here ONLY to make referential integrity enforceable; non-authoritative,
 -- with lineage. Loaded by the sync jobs only.
 --
@@ -213,6 +215,10 @@ CREATE TABLE ref.subarea (
   CONSTRAINT subarea_feature_number_stable  EXCLUDE USING gist (subarea_id WITH =, orcs_feature_number WITH <>),
   -- only protected areas are top level; a child cannot exist outside its parent's dates
   CONSTRAINT subarea_parent_by_type     CHECK ((subarea_type = 'protected_area') = (parent_id IS NULL)),
+  -- Strapi "All sites" features are placeholders that link a park area to its dates,
+  -- not real features (such a park area has exactly that one feature). They are not
+  -- synced: anything that points at one means its park area.
+  CONSTRAINT subarea_no_all_sites_placeholder CHECK (NOT (subarea_type = 'park_feature' AND lower(name) = 'all sites')),
   -- target for the parent FK: lets a child name its parent's ORCS too
   CONSTRAINT subarea_id_orcs_uq         UNIQUE (subarea_id, orcs, valid_period WITHOUT OVERLAPS),
   -- parent must exist for the child's whole period AND be in the same protected area
