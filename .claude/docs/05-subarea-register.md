@@ -24,11 +24,78 @@ the part of `orcsSiteNumber` after the hyphen for all 98 sites (checked
 register and in Strapi (compare register `displayId` to Strapi
 `orcsSiteNumber`).
 
-Strapi `sites` also contains backcountry zones numbered 101+ (e.g. Berg Lake
-Trail 2-101 and 2-1012..2-1018, Garibaldi 7-101..7-106, Wells Gray 24-101..24-108,
-Strathcona 1-101). These are probably not named sites in the register, and
-the register only loaded `established` sites. They need a home (park areas?)
-before fees can attach to them.
+### Which sites are in the register (dev, established names, 2026-11-30)
+
+67 sites in 11 water-based parks: 273 Green Lake Park (10), 300 Shuswap Lake
+Marine Park (23), 303 Sechelt Inlets Marine Park (6), 308 Arrow Lakes Park
+(4), 357 Kootenay Lake Park (5), 400 Babine Lake Marine Park (6), 406 Takla
+Lake Marine Park (3), 486 Lower Skeena River Park (2), 6648 Adams Lake Marine
+Park (3), 9601 Sue Channel Park (2), 9658 Stuart Lake Marine Park (3). A
+register "site" is a separately named piece of such a park (a bay, point,
+beach or island), not an operating area.
+
+Strapi-only sites (not in the register's established names):
+- all 24 sites numbered 101+ (operating zones: Berg Lake Trail 2-101 and its
+  campgrounds 2-1012..2-1018, Garibaldi 7-101..7-106, Wells Gray
+  24-101..24-108, Strathcona 1-101)
+- 300-5, 300-16, 300-17, 300-19, 300-20, 300-25, 303-3, 303-7 (may be
+  historical/repealed in the register, or never loaded)
+- name difference: 357-5 is "Davis Creek and Lost Ledge sites" in the
+  register, "Lost Ledge Site" in Strapi
+
+Checked against the dev deployment's public CSV (`/parks/names/csv`,
+established only); production does not serve that route yet.
+
+### Rule: register site first, Strapi park area as fallback
+
+- A **site** in the fee register is always a Parks Names Register site. A site
+  never becomes a park area.
+- A **Strapi-only site is not synced**. Fees for it attach to the Strapi
+  **park areas** inside it, whose parent is the protected area until the
+  register has the site. When the site is added to the register (the hope is
+  that the data gets fixed), a new version of each park area row takes the
+  site as its parent from that date; the park area's `subarea_id` and its fees
+  are unchanged.
+- No schema change was needed: park areas may already have the protected
+  area as their parent.
+
+Every Strapi-only zone that has fees has park areas to carry them:
+
+| Strapi-only site | Park areas |
+|---|---|
+| 2-101 Berg Lake Trail | 2-1 Berg Lake Trail |
+| 7-101 Diamond Head area | 7-2 Elfin Lakes Campground, 7-6 Rampart Ponds Campground, 7-12 Elfin Lakes Shelter |
+| 7-102 Black Tusk/Garibaldi Lake area | 7-3 Garibaldi Lake, 7-7 Red Heather, 7-10 Taylor Meadows campgrounds |
+| 7-103 Cheakamus Lake area | 7-1 Cheakamus Lake, 7-5 Helm Creek, 7-9 Singing Creek campgrounds |
+| 7-104 Singing Pass area | 7-8 Russet Lake Campground |
+| 7-105 Wedgemount Lake | 7-11 Wedgemount Lake Campground |
+| 7-106 Wilderness camping zone | 7-4 Wilderness Camping Area |
+| 24-101 Corridor area | 24-10 Pyramid Campground |
+| 24-103 Mahood Lake | 24-3 Mahood Lake Campground, 24-4 Mahood Lake groupsites, 24-8 Mahood Lake backcountry |
+| 24-104 Clearwater/Azure Marine | 24-1 Clearwater Lake Campground, 24-6 Azure Lake backcountry, 24-7 Clearwater Lake backcountry |
+| 24-105 Trophy Mountain | 24-5 Trophy Mountain backcountry |
+| 24-106 Murtle Lake | 24-9 Murtle Lake backcountry |
+| 24-108 Clearwater River | 24-2 Falls Creek Campground |
+
+Strapi-only sites with no park area: 1-101 Megin-Talbot, 24-102 Backcountry
+areas, 24-107 Spahats Creek (no fees found for any of them), and 2-1012..2-1018
+(individual Berg Lake campgrounds; their fees are on park area 2-1). Not yet
+checked: whether the eight Strapi-only marine sites (300-x, 303-x) have park
+areas.
+
+### Fees found on the Strapi-only zones (2026-11-30)
+
+| Zone | Fees |
+|---|---|
+| Berg Lake Trail | $10 adult (16+), $5 youth (6-15), free under 6, per night; non-resident $20 per adult per stay; no off-season camping fee; no picnic or day-hiking fee |
+| Diamond Head (Elfin Lakes) | shelter $15 adult, $10 child (6-15), free under 6, per night (entered twice: camping type and facility); backcountry camping amount not stated, credit card only, reservations year-round |
+| Garibaldi Wilderness Camping Area | $25 adult, $5 child (6-15), free under 6, per night (from the wilderness page) |
+| Wells Gray Corridor, Clearwater River, Clearwater/Azure, Murtle Lake | $5 per person per night (6+), plus $20 non-resident; Corridor sani station $5 per discharge |
+| Wells Gray Mahood Lake | frontcountry $23 per party/night, senior $11.50 (day after Labour Day to June 14); marine sites free |
+| Wells Gray Trophy Mountain | free |
+| Strathcona Megin-Talbot | no winter camping fee; nothing else |
+
+Fees differ by zone within Wells Gray, so they must attach below the park.
 
 Park features also have a `featureId` (e.g. `1_497`). It is being dropped,
 so the fee register does not store or use it.
