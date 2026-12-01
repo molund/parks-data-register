@@ -43,13 +43,15 @@ INSERT INTO fee.charge_unit  VALUES ('night','Night','Charged per night of stay.
 INSERT INTO fee.charge_unit  VALUES ('use','Use','Charged per use.',NULL,'[2020-01-01,)');
 INSERT INTO fee.season       VALUES ('all_year','All year','Applies in every season.',NULL,'[2020-01-01,)');
 INSERT INTO fee.season       VALUES ('winter','Winter','Applies in the winter operating season.',NULL,'[2020-01-01,)');
+-- protected areas: from the Parks Names Register, keyed by ORCS (its pk)
+INSERT INTO ref.subarea (subarea_id, subarea_type, document_id, parent_id, orcs, name, valid_period, source_system)
+VALUES ('0193a000-0000-7000-8000-0000000000f1','protected_area',NULL,NULL,'1','Strathcona Park','[1911-03-01,)','Parks Names Register'),
+       ('0193a000-0000-7000-8000-0000000000f2','protected_area',NULL,NULL,'6648','Test Protected Area 6648','[1961-01-01,)','Parks Names Register');
+-- other levels: from Strapi, keyed by documentId
 INSERT INTO ref.subarea (subarea_id, subarea_type, document_id, parent_id, orcs, orcs_area_number, orcs_feature_number, name, valid_period)
-VALUES ('0193a000-0000-7000-8000-0000000000f1','protected_area','ab12cd34ef56gh78ij90kl12',NULL,'1',NULL,NULL,'Strathcona Park','[1911-03-01,)'),
-       ('0193a000-0000-7000-8000-000000000001','park_area','k787k310uxx63r57ot61z6ky','0193a000-0000-7000-8000-0000000000f1','1','1-1',NULL,'Buttle Lake Campground','[2020-01-01,)'),
+VALUES ('0193a000-0000-7000-8000-000000000001','park_area','k787k310uxx63r57ot61z6ky','0193a000-0000-7000-8000-0000000000f1','1','1-1',NULL,'Buttle Lake Campground','[2020-01-01,)'),
        ('0193a000-0000-7000-8000-000000000002','park_area','zz12cd34ef56gh78ij90kl99','0193a000-0000-7000-8000-0000000000f1','1','1-9',NULL,'Ralph River Campground','[2026-06-01,)'),
        ('0193a000-0000-7000-8000-000000000003','park_feature','wnmqyhn7qu738rkjijlssuj5','0193a000-0000-7000-8000-0000000000f1','1',NULL,'1-2','Bedwell','[2020-01-01,)');
-INSERT INTO ref.subarea (subarea_id, subarea_type, document_id, parent_id, orcs, orcs_site_number, name, valid_period)
-VALUES ('0193a000-0000-7000-8000-0000000000f2','protected_area','bnmdhw29u1m3c7ftfdv579ok',NULL,'6648',NULL,'Test Protected Area 6648','[1961-01-01,)');
 RESET ROLE;
 RESET fee.allow_retroactive;
 
@@ -169,7 +171,7 @@ SET ROLE test_editor;
 SELECT t.rejects($$SELECT fee.create_fee('0193a000-0000-7000-8000-000000000002','frontcountry_camping','party','night', -5, fee.today())$$, '23514', 'negative amount rejected');
 RESET ROLE;
 
-\echo '--- subarea replica: documentId + type  [DRS 4.4, 4.8]'
+\echo '--- subarea replica: source keys (park register ORCS, Strapi documentId)  [DRS 4.4, 4.8]'
 SET ROLE fee_owner; SET fee.actor = 'sync@gov.bc.ca';
 SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','wnmqyhn7qu738rkjijlssuj5','0193a000-0000-7000-8000-0000000000f1','1','1-60','Bedwell copy','[2020-01-01,)')$$, '23P01', 'a documentId cannot map to two locations');
 SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','wnmqyhn7qu738rkjijlssuj5','0193a000-0000-7000-8000-0000000000f1','1','1-61','Bedwell earlier','[2000-01-01,2010-01-01)')$$, '23P01', 'a documentId always means the same location, even in other periods');
@@ -184,6 +186,11 @@ SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id
 INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_site_number, name, valid_period) VALUES ('site','l5dl2xt8d37weurndvtjucph','0193a000-0000-7000-8000-0000000000f2','6648','6648-1','Spillman Beaches Site','[2020-01-01,)');
 INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','jec278p0ov83vy9cdjh1i3vd','0193a000-0000-7000-8000-0000000000f1','1','1-1','Baby Bedwell','[2020-01-01,)');
 SELECT t.ok((SELECT count(*) = 2 FROM ref.subarea WHERE '1-1' IN (orcs_area_number, orcs_feature_number)), '1-1 can be both an area number and a feature number');
+SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, name, valid_period, source_system) VALUES ('protected_area','ab12cd34ef56gh78ij90kl12',NULL,'7','Strapi park','[2020-01-01,)','Parks Names Register')$$, '23514', 'a protected area is keyed by ORCS, not a Strapi documentId');
+SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, name, valid_period) VALUES ('protected_area',NULL,NULL,'7','Wrong source','[2020-01-01,)')$$, '23514', 'protected areas must come from the Parks Names Register');
+SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, name, valid_period, source_system) VALUES ('protected_area',NULL,NULL,'1','Strathcona again','[1800-01-01,1900-01-01)','Parks Names Register')$$, '23P01', 'an ORCS is one protected area, ever');
+SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_area_number, name, valid_period, source_system) VALUES ('park_area','rr12cd34ef56gh78ij90kl01','0193a000-0000-7000-8000-0000000000f1','1','1-70','Park-register area','[2020-01-01,)','Parks Names Register')$$, '23514', 'sites, areas and features come from Strapi');
+SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_area_number, name, valid_period) VALUES ('park_area','rr12cd34ef56gh78ij90kl02','0193a000-0000-7000-8000-0000000000f2','1','1-71','Wrong park parent','[2020-01-01,)')$$, '23503', 'a location''s parent must be in the same protected area');
 SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','Not-A-DocumentId','0193a000-0000-7000-8000-0000000000f1','1','1-63','Bad','[2020-01-01,)')$$, '23514', 'malformed documentId rejected');
 SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','pp12cd34ef56gh78ij90kl00',NULL,'1','1-64','Orphan','[2020-01-01,)')$$, '23514', 'non-protected-area location must have a parent');
 SELECT t.rejects($$INSERT INTO ref.subarea (subarea_type, document_id, parent_id, orcs, orcs_feature_number, name, valid_period) VALUES ('park_feature','pp12cd34ef56gh78ij90kl01','0193a000-0000-7000-8000-000000000002','1','1-65','Early feature','[2026-01-01,)')$$, '23503', 'a location cannot exist before its parent');

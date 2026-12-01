@@ -38,5 +38,6 @@ The migration file tags each rule with the same numbers.
 
 - Code sets use the code text as identity, not UUID entity/record ids.
 - `ref.subarea` versions have no record id of their own.
-- `ref.subarea` keys come from Strapi `documentId` until the subarea register
-  issues UUIDs (decision D11).
+- `ref.subarea` keys come from the Parks Names Register ORCS (protected areas)
+  and Strapi `documentId` (other levels) until those registers issue UUIDs
+  (decisions D11, D13).
