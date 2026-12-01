@@ -1,24 +1,34 @@
 # Subarea register (locations fees apply to)
 
 Fees can apply at four levels, least to most granular. Protected areas
-(parks) come from the **Parks Names Register**; the other three levels will
-come from a **separate subarea data register**, and today live in Strapi
-collections:
+(parks) and sites come from the **Parks Names Register**; park areas and park
+features will come from a **separate subarea data register**, and today live
+in Strapi collections:
 
 | Level | Source | Count (2026-11-30) | Key used here | Example |
 |---|---|---|---|---|
 | protected_area | Parks Names Register (DynamoDB `NameRegister`, `pk` = ORCS, `sk` = `Details`) | ~1,000 | ORCS (the register's `pk`) | Strathcona Park, 1 |
-| site | `sites` | 98 | `orcsSiteNumber` | Spillman Beaches Site, 6648-1 |
+| site | Parks Names Register (`pk` = `<orcs>::Site::<n>`, `sk` = `Details`; `displayId` = `<orcs>-<n>`) | 98 in Strapi | register `pk`; site number `<orcs>-<n>` | Spillman Beaches Site, 6648::Site::1 / 6648-1 |
 | park_area | `park-areas` | 434 | `orcsAreaNumber` | Buttle Lake Campground, 1-1 |
 | park_feature | `park-features` | 620 | `orcsFeatureNumber` | Bedwell (backcountry), 1-2 |
 
 Every Strapi record has a `documentId` (24 lowercase letters/digits), which
-is unique. Strapi's `protected-areas` collection is **not** used: parks are
-linked by the Parks Names Register key instead.
+is unique. Strapi's `protected-areas` and `sites` collections are **not**
+used: parks and sites are linked by the Parks Names Register key instead.
 
-The Parks Names Register also holds sites (identifier `<orcs>::Site::<n>`,
-`sk` = `Site::<n>`). For now sites in the fee register still come from Strapi
-`sites`.
+Site numbers: the register builds both its site `pk` (`<orcs>::Site::<n>`) and
+its `displayId` (`<orcs>-<n>`) from the same `siteNumber`
+(`pdr-api/migrations/2024-02-08_addSites.js`). In Strapi, `siteNumber` equals
+the part of `orcsSiteNumber` after the hyphen for all 98 sites (checked
+2026-11-30). Not yet checked: that each site's number is the same in the
+register and in Strapi (compare register `displayId` to Strapi
+`orcsSiteNumber`).
+
+Strapi `sites` also contains backcountry zones numbered 101+ (e.g. Berg Lake
+Trail 2-101 and 2-1012..2-1018, Garibaldi 7-101..7-106, Wells Gray 24-101..24-108,
+Strathcona 1-101). These are probably not named sites in the register, and
+the register only loaded `established` sites. They need a home (park areas?)
+before fees can attach to them.
 
 Park features also have a `featureId` (e.g. `1_497`). It is being dropped,
 so the fee register does not store or use it.
@@ -45,16 +55,19 @@ so the fee register does not store or use it.
 - `subarea_id uuid` (UUIDv7) assigned here on first sync; **fees reference
   this**, so if the subarea register later issues its own UUIDs only this
   mapping changes (fee rows are immutable).
-- Source key by level: protected areas use `orcs` (the Parks Names Register
-  `pk`) with `source_system = 'Parks Names Register'` and no `document_id`;
-  sites, park areas and park features use `document_id` (Strapi documentId)
-  with `source_system = 'Strapi (cms.bcparks.ca)'`.
+- Source key by level: protected areas and sites use `park_register_pk` (the
+  Parks Names Register `pk`: `<orcs>` or `<orcs>::Site::<n>`) with
+  `source_system = 'Parks Names Register'` and no `document_id`; park areas
+  and park features use `document_id` (Strapi documentId) with
+  `source_system = 'Strapi (cms.bcparks.ca)'`.
 - `orcs`, `orcs_site_number`, `orcs_area_number`, `orcs_feature_number`
   (each only on its own level), `parent_id`, `name`, `valid_period`, lineage.
 
 Enforced:
 - each level uses its own source and key (above)
-- an ORCS is one protected area, ever
+- a register key agrees with the numbers: `<orcs>` for a protected area;
+  `<orcs>::Site::<n>` for a site whose number is `<orcs>-<n>`
+- a register key is one location, ever (so an ORCS is one protected area, ever)
 - a documentId is one location at a time and always the same location
 - a location keeps its documentId, type, ORCS and level number
 - level numbers match `<orcs>-<n>` and start with the location's own ORCS;
@@ -73,6 +86,6 @@ Enforced:
   Halfmoon Beach, Panorama Ridge. Tier B ($5 per person): East Beach, Moyer
   Creek, The Narrows, Alouette River, Raven Creek, Osprey Creek South,
   Osprey Creek North.
-- Sync jobs into `ref.subarea`: protected areas from the Parks Names Register
-  (established/historical/repealed status and `effectiveDate` give the
-  dates), the other levels from Strapi.
+- Sync jobs into `ref.subarea`: protected areas and sites from the Parks
+  Names Register (established/historical/repealed status and `effectiveDate`
+  give the dates), park areas and park features from Strapi.

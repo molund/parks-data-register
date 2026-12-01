@@ -55,7 +55,7 @@ Write (granted to `fee_editor`; require `fee.actor`):
 - `fee.correct_version(fee_version_id, amount, reason)`: replaces a version with a new record id; original kept in the log
 
 Read (granted to `fee_reader`):
-- `api.fees_as_of(date default today)`: includes `orcs`, `subarea_type`, `subarea_document_id`, `orcs_subarea_number`, code labels
+- `api.fees_as_of(date default today)`: includes `orcs`, `subarea_type`, `subarea_source_key` (register `pk` or Strapi `documentId`), `orcs_subarea_number`, code labels
 - `api.fee_history(fee_id)`, `api.changes_since(ts)`, `api.last_modified()`
 
 ## Proposed code sets (from legacy data; need business sign-off)

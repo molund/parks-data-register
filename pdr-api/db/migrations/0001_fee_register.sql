@@ -147,10 +147,11 @@ END $$;
 -- Replica of the subarea register  [DRS 1.3 no duplication, 4.8 refer to other registers]
 -- Locations a fee can apply to, at four levels, least to most granular:
 --   protected_area > site > park_area > park_feature
--- Protected areas are owned by the Parks Names Register and are keyed by its
--- key (pk = ORCS). Sites, park areas and park features are owned by the
--- subarea register (for now the bcparks.ca Strapi CMS collections sites,
--- park-areas, park-features) and are keyed by Strapi documentId.
+-- Protected areas and sites are owned by the Parks Names Register and are keyed
+-- by its key (pk): "<orcs>" for a protected area, "<orcs>::Site::<n>" for a site.
+-- Park areas and park features are owned by the subarea register (for now the
+-- bcparks.ca Strapi CMS collections park-areas, park-features) and are keyed by
+-- Strapi documentId.
 -- The levels do not strictly nest: a park feature's parent may be a park area,
 -- a site or directly the protected area, so each row names its nearest parent,
 -- and every location stays inside its own protected area (same ORCS as its parent).
@@ -165,6 +166,7 @@ CREATE TABLE ref.subarea (
   subarea_id     uuid            NOT NULL DEFAULT uuidv7(),
   subarea_type   text            NOT NULL CHECK (subarea_type IN ('protected_area','site','park_area','park_feature')),
   document_id    text            CHECK (document_id ~ '^[a-z0-9]{24}$'),
+  park_register_pk text          CHECK (park_register_pk ~ '^[0-9]{1,5}(::Site::[0-9]{1,4})?$'),
   parent_id      uuid,
   orcs                 text      NOT NULL CHECK (orcs ~ '^[0-9]{1,5}$'),
   -- the level's own ORCS number, like orcs: "<orcs>-<n>"
@@ -176,14 +178,21 @@ CREATE TABLE ref.subarea (
   source_system  fee.clean_text  NOT NULL DEFAULT 'Strapi (cms.bcparks.ca)',
   synced_at      timestamptz     NOT NULL DEFAULT now(),
   PRIMARY KEY (subarea_id, valid_period WITHOUT OVERLAPS),
-  -- source key by level: protected areas come from the Parks Names Register, keyed by
-  -- ORCS (its pk); all other levels come from Strapi, keyed by documentId
+  -- source key by level: protected areas and sites come from the Parks Names Register,
+  -- keyed by its pk; park areas and park features come from Strapi, keyed by documentId
   CONSTRAINT subarea_source_by_type     CHECK (
-    CASE WHEN subarea_type = 'protected_area'
-         THEN document_id IS NULL     AND source_system = 'Parks Names Register'
-         ELSE document_id IS NOT NULL AND source_system = 'Strapi (cms.bcparks.ca)' END),
-  -- an ORCS is one protected area, ever
-  CONSTRAINT subarea_protected_area_orcs_unique EXCLUDE USING gist (orcs WITH =, subarea_id WITH <>) WHERE (subarea_type = 'protected_area'),
+    CASE WHEN subarea_type IN ('protected_area','site')
+         THEN document_id IS NULL     AND park_register_pk IS NOT NULL AND source_system = 'Parks Names Register'
+         ELSE document_id IS NOT NULL AND park_register_pk IS NULL     AND source_system = 'Strapi (cms.bcparks.ca)' END),
+  -- the register key agrees with the ORCS numbers: "<orcs>" / "<orcs>::Site::<n>" for site number "<orcs>-<n>"
+  CONSTRAINT subarea_park_register_pk_matches CHECK (
+    CASE subarea_type
+      WHEN 'protected_area' THEN park_register_pk = orcs
+      WHEN 'site'           THEN park_register_pk = orcs || '::Site::' || split_part(orcs_site_number, '-', 2)
+      ELSE true END),
+  -- a register key is one location, ever, and a location keeps its register key
+  CONSTRAINT subarea_park_register_pk_unique EXCLUDE USING gist (park_register_pk WITH =, subarea_id WITH <>),
+  CONSTRAINT subarea_park_register_pk_stable EXCLUDE USING gist (subarea_id WITH =, park_register_pk WITH <>),
   -- a documentId is one location at a time, and always the same location
   CONSTRAINT subarea_document_uq        UNIQUE (document_id, valid_period WITHOUT OVERLAPS),
   CONSTRAINT subarea_document_stable    EXCLUDE USING gist (document_id WITH =, subarea_id WITH <>),
@@ -209,18 +218,19 @@ CREATE TABLE ref.subarea (
   -- parent must exist for the child's whole period AND be in the same protected area
   CONSTRAINT subarea_parent_fk          FOREIGN KEY (parent_id, orcs, PERIOD valid_period) REFERENCES ref.subarea (subarea_id, orcs, PERIOD valid_period)
 );
-COMMENT ON TABLE  ref.subarea               IS 'NON-AUTHORITATIVE replica of the locations fees can apply to: protected areas (from the Parks Names Register) and sites, park areas and park features (from the subarea register), each with the dates it exists. A location can only exist within its parent''s dates and protected area (temporal FK).';
-COMMENT ON COLUMN ref.subarea.subarea_id    IS 'Stable UUIDv7 for the location, assigned here on first sync and mapped to its source key (ORCS for protected areas, documentId otherwise). Fees reference this.';
-COMMENT ON COLUMN ref.subarea.subarea_type  IS 'Level: protected_area (Parks Names Register), or site, park_area, park_feature (Strapi collections sites, park-areas, park-features). Never changes for a location.';
-COMMENT ON COLUMN ref.subarea.document_id   IS 'Strapi documentId of the source record, for sites, park areas and park features: 24 lowercase letters and digits, unique and stable. Empty for protected areas, which are keyed by ORCS. Example: wnmqyhn7qu738rkjijlssuj5 (Bedwell backcountry, Strathcona).';
+COMMENT ON TABLE  ref.subarea               IS 'NON-AUTHORITATIVE replica of the locations fees can apply to: protected areas and sites (from the Parks Names Register) and park areas and park features (from the subarea register), each with the dates it exists. A location can only exist within its parent''s dates and protected area (temporal FK).';
+COMMENT ON COLUMN ref.subarea.subarea_id    IS 'Stable UUIDv7 for the location, assigned here on first sync and mapped to its source key (Parks Names Register pk for protected areas and sites, Strapi documentId otherwise). Fees reference this.';
+COMMENT ON COLUMN ref.subarea.subarea_type  IS 'Level: protected_area or site (Parks Names Register), park_area or park_feature (Strapi collections park-areas, park-features). Never changes for a location.';
+COMMENT ON COLUMN ref.subarea.document_id   IS 'Strapi documentId of the source record, for park areas and park features: 24 lowercase letters and digits, unique and stable. Empty for protected areas and sites, which are keyed by park_register_pk. Example: wnmqyhn7qu738rkjijlssuj5 (Bedwell backcountry, Strathcona).';
 COMMENT ON COLUMN ref.subarea.parent_id     IS 'Nearest higher-level location (park area, site or protected area). Empty only for protected areas.';
+COMMENT ON COLUMN ref.subarea.park_register_pk IS 'Parks Names Register key (DynamoDB pk) for protected areas and sites: <orcs> for a protected area, <orcs>::Site::<n> for a site. Must agree with orcs and orcs_site_number; one location, never reused, never changes. Examples: 1 (Strathcona Park), 6648::Site::1 (Spillman Beaches Site).';
 COMMENT ON COLUMN ref.subarea.orcs          IS 'ORCS number of the protected area the location is in; for a protected area, its Parks Names Register key (pk). Example: 1 (Strathcona Park). Never changes for a location.';
-COMMENT ON COLUMN ref.subarea.orcs_site_number    IS 'Strapi orcsSiteNumber, sites only: <orcs>-<n>. Example: 6648-1 (Spillman Beaches Site). One location, never reused, never changes.';
+COMMENT ON COLUMN ref.subarea.orcs_site_number    IS 'Site number, sites only: <orcs>-<n>, the Parks Names Register displayId (same form as Strapi orcsSiteNumber). Example: 6648-1 (Spillman Beaches Site). One location, never reused, never changes.';
 COMMENT ON COLUMN ref.subarea.orcs_area_number    IS 'Strapi orcsAreaNumber, park areas only: <orcs>-<n>. Example: 1-1 (Buttle Lake Campground). One location, never reused, never changes.';
 COMMENT ON COLUMN ref.subarea.orcs_feature_number IS 'Strapi orcsFeatureNumber, park features only: <orcs>-<n>. Example: 1-2 (Bedwell). One location, never reused, never changes. The same text can also be an area number (1-1 is both); the column says which.';
 COMMENT ON COLUMN ref.subarea.name          IS 'Name as held by the source. Example: Buttle Lake Campground.';
 COMMENT ON COLUMN ref.subarea.valid_period  IS 'Dates the location exists with this name and parent.';
-COMMENT ON COLUMN ref.subarea.source_system IS 'System this row was copied from: Parks Names Register for protected areas, Strapi (cms.bcparks.ca) for the other levels.';
+COMMENT ON COLUMN ref.subarea.source_system IS 'System this row was copied from: Parks Names Register for protected areas and sites, Strapi (cms.bcparks.ca) for park areas and park features.';
 COMMENT ON COLUMN ref.subarea.synced_at     IS 'When this row was last synchronised from the source.';
 
 -- -----------------------------------------------------------------------------
@@ -554,12 +564,12 @@ END $$;
 -- Read API  [DRS 2.3 search/read, 2.6 historical access, 4.7 last changed]
 -- -----------------------------------------------------------------------------
 CREATE FUNCTION api.fees_as_of(p_date date DEFAULT fee.today())
-RETURNS TABLE (fee_id uuid, fee_version_id uuid, orcs text, subarea_id uuid, subarea_type text, subarea_document_id text, orcs_subarea_number text, subarea text,
+RETURNS TABLE (fee_id uuid, fee_version_id uuid, orcs text, subarea_id uuid, subarea_type text, subarea_source_key text, orcs_subarea_number text, subarea text,
                activity_code text, activity text, billing_unit_code text, billing_unit text,
                charge_unit_code text, charge_unit text, season_code text, season text,
                amount numeric, effective_from date, effective_to date)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT v.fee_id, v.fee_version_id, sa.orcs, v.subarea_id, sa.subarea_type, sa.document_id,
+  SELECT v.fee_id, v.fee_version_id, sa.orcs, v.subarea_id, sa.subarea_type, coalesce(sa.park_register_pk, sa.document_id),
          coalesce(sa.orcs_site_number, sa.orcs_area_number, sa.orcs_feature_number), sa.name,
          v.activity_code, a.label, v.billing_unit_code, b.label,
          v.charge_unit_code, c.label, v.season_code, s.label,

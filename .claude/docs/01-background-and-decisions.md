@@ -47,9 +47,9 @@
 | D8 | **SKU column removed** | SKUs were a concept, not a meaningful data field (was added then removed) |
 | D9 | **Senior and winter rates are stored as their own amounts**, not computed | CMS data shows the senior rate is not always 50% of base ($9 on $20; equal to regular in some winter rates) |
 | D10 | Fees reference a **location (subarea)** at any of four levels, not only a park feature | Fees are set at different levels (park-wide backcountry rate, park-area campground rate) |
-| D11 | Subarea source key for now: **Strapi `documentId` + type** for sites, park areas and park features; fees point at a **local UUIDv7 `subarea_id`** mapped 1:1 to the source key | Fee rows are immutable: if the subarea register later issues UUIDs only the mapping changes |
+| D11 | Subarea source key for now: **Strapi `documentId` + type** for park areas and park features; fees point at a **local UUIDv7 `subarea_id`** mapped 1:1 to the source key | Fee rows are immutable: if the subarea register later issues UUIDs only the mapping changes |
 | D12 | `orcsSiteNumber` / `orcsAreaNumber` / `orcsFeatureNumber` handled like `orcs` | Checked format `<orcs>-<n>`, prefix must equal the location's ORCS, never reused, never changes |
-| D13 | Protected areas come from the **Parks Names Register**, keyed by its key (`pk` = ORCS), not Strapi `protected-areas`; park names stay in that register | No duplication (standard 1.3); the SKU list's garbled "S⨱ótsaqel" shows why |
+| D13 | Protected areas and sites come from the **Parks Names Register**, keyed by its `pk` (`<orcs>`, `<orcs>::Site::<n>`), not Strapi `protected-areas`/`sites`; names stay in that register | No duplication (standard 1.3); the SKU list's garbled "S⨱ótsaqel" shows why |
 | D14 | Code sets are temporal tables `PRIMARY KEY (code, valid_period WITHOUT OVERLAPS)` | Code definitions change over time; temporal FKs stop a fee using a retired code |
 
 ## Not decided yet
