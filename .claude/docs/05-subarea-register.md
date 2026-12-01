@@ -8,10 +8,13 @@ are spread across four Strapi collections, least to most granular:
 | protected_area | `protected-areas` | ~1,000 | `orcs` | Strathcona Park, 1 |
 | site | `sites` | 98 | `orcsSiteNumber` | Spillman Beaches Site, 6648-1 |
 | park_area | `park-areas` | 434 | `orcsAreaNumber` | Buttle Lake Campground, 1-1 |
-| park_feature | `park-features` | 620 | `featureId`, `orcsFeatureNumber` | Bedwell (backcountry), 1_497 / 1-2 |
+| park_feature | `park-features` | 620 | `orcsFeatureNumber` | Bedwell (backcountry), 1-2 |
 
 Every record also has a Strapi `documentId` (24 lowercase letters/digits),
 which is unique.
+
+Park features also have a `featureId` (e.g. `1_497`). It is being dropped,
+so the fee register does not store or use it.
 
 ## Things to know about the source data
 
